@@ -51,9 +51,9 @@ export async function getPortalSession(request, env) {
     .first();
 
   const isHR = isAdmin || Boolean(hr);
-  const canEvaluate = isAdmin || isHR || Boolean(
+  const canEvaluate = isAdmin || (!isHR && Boolean(
     member?.roles?.some(roleId => ALLOWED_ROLE_IDS.includes(roleId))
-  );
+  ));
 
   return {
     user: {
