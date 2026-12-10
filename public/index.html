@@ -1276,7 +1276,7 @@
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-sm"><div><p class="text-slate-500">Avaliado por</p><p class="text-slate-200 mt-1">' + escapeHTML(item.created_by_name) + '</p></div><div><p class="text-slate-500">Data do registro</p><p class="text-slate-200 mt-1">' + escapeHTML(formatDate(new Date(item.created_at))) + '</p></div></div>' +
           '<div><h3 class="font-semibold mb-3">Histórico de auditoria</h3><div class="space-y-2">' + (audit || '<p class="text-xs text-slate-500">Sem eventos registrados.</p>') + '</div></div>' +
           '<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-6 pt-5 border-t border-white/10">' +
-          '<div class="flex flex-wrap gap-2"><button onclick="editEvaluation(\'' + escapeHTML(item.id) + '\')" class="px-4 py-2.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 font-semibold">Editar avaliação</button>' +
+          '<div class="flex flex-wrap gap-2">' + (isCurrentUserAdmin ? '<button onclick="editEvaluation(\'' + escapeHTML(item.id) + '\')" class="px-4 py-2.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 font-semibold">Editar avaliação</button>' : '') +
           '<button onclick="archiveEvaluation(\'' + escapeHTML(item.id) + '\')" class="px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 font-semibold">Arquivar avaliação</button></div>' +
           '<button onclick="closeEvaluationDetail()" class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white">Fechar ficha</button></div></div>';
       } catch (error) {
@@ -1285,6 +1285,7 @@
     };
 
     window.editEvaluation = async function(id) {
+      if (!isCurrentUserAdmin) return showToast("O RH não possui permissão para editar avaliações.", "warning");
       if (!isCurrentUserHR) return showToast("Acesso restrito ao RH.", "error");
       try {
         const data = await apiRequest("/api/evaluations/" + encodeURIComponent(id));
