@@ -295,6 +295,7 @@
             <p id="user-role" class="text-xs text-slate-400 truncate mono"></p>
           </div>
         </div>
+        <div id="view-mode-control" class="hidden mb-3 rounded-xl border border-white/10 bg-slate-950/40 p-3"><label for="view-mode-select" class="block text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Visualizar como</label><select id="view-mode-select" class="w-full rounded-lg bg-slate-900 border border-cyan-500/25 px-2 py-2 text-sm text-cyan-200"><option value="admin">Administrador</option><option value="monitor">Monitor de Integração</option><option value="rh">Recursos Humanos</option></select></div>
         <button onclick="editPortalName()" class="w-full mb-2 py-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-sm">Editar meu nome</button>
         <button id="btn-logout" class="w-full py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-sm font-medium transition border border-red-500/20">
           Sair
@@ -304,6 +305,7 @@
 
     <!-- Main Content -->
     <main class="flex-1 p-8 overflow-y-auto scroll-thin">
+      <div id="view-preview-banner" class="hidden mb-6 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-amber-200 flex flex-wrap items-center justify-between gap-3"><div><p class="font-bold text-sm">Modo de visualização</p><p id="view-preview-description" class="text-xs mt-1"></p></div><button type="button" onclick="setPortalView('admin')" class="rounded-lg border border-amber-400/30 px-3 py-2 text-xs font-semibold">Voltar à administração</button></div>
       <!-- HOME -->
       <section id="page-home" class="page fade-in">
         <header class="mb-8">
@@ -1095,6 +1097,7 @@
       navItems: document.querySelectorAll('.nav-item'),
     };
 
+    let actualAdmin = false, actualHR = false, actualCanEvaluate = false, actualPortalRole = "", portalView = "admin";
     let isCurrentUserAdmin = false;
     let isCurrentUserHR = false;
     let canEvaluate = false;
@@ -1113,6 +1116,8 @@
     // ===================== API DO PORTAL / AVALIAÇÕES =====================
     async function apiRequest(path, options = {}) {
       if (!accessToken) throw new Error("Sua sessão expirou. Entre novamente pelo Discord.");
+      if(actualAdmin && portalView!=="admin" && (options.method||"GET").toUpperCase()!=="GET")throw new Error("Modo de visualização: alterações desativadas. Retorne ao administrador para salvar.");
+      if(actualAdmin && portalView!=="admin" && (/^\/api\/(rh-access|exams)(?:[/?]|$)/.test(path)||path.includes("admin=1")||(portalView==="monitor"&&/^\/api\/evaluations(?:[/?]|$)/.test(path))))throw new Error("Recurso indisponível neste modo de visualização.");
       const headers = { Authorization: accessToken, ...(options.headers || {}) };
       if (options.body) headers["Content-Type"] = "application/json";
       const response = await fetch(path, {
@@ -1374,6 +1379,8 @@
     }
 
     function logout() {
+      actualAdmin=false;actualHR=false;actualCanEvaluate=false;actualPortalRole="";portalView="admin";
+      document.getElementById("view-mode-control").classList.add("hidden");document.getElementById("view-preview-banner").classList.add("hidden");
       accessToken = null;
       currentUser = null;
       isCurrentUserAdmin = false;
@@ -1395,7 +1402,7 @@
     }
 
     function getUserContent(userId) {
-      return USER_PAGES[userId] || DEFAULT_PAGE;
+      return portalView !== "admin" && actualAdmin ? DEFAULT_PAGE : (USER_PAGES[userId] || DEFAULT_PAGE);
     }
 
     function statusColor(status) {
@@ -1830,6 +1837,9 @@
           els.userName.textContent=profile.name;
           els.welcomeName.textContent=profile.name;
           els.userRole.textContent=profile.role;
+          actualAdmin=isAdmin;actualHR=isHRUser;actualCanEvaluate=canEvaluate;actualPortalRole=profile.role;portalView="admin";
+          document.getElementById("view-mode-control").classList.toggle("hidden",!actualAdmin);
+          document.getElementById("view-mode-select").value="admin";
 
           const adminNav = document.querySelector('[data-page="admin"]');
           if (adminNav) adminNav.classList.toggle('hidden', !isAdmin);
@@ -1859,6 +1869,7 @@
 
     document.getElementById("probation-evaluation-form").addEventListener("submit", async (event) => {
       event.preventDefault();
+      if(actualAdmin&&portalView!=="admin")return showToast("Visualização apenas: nenhuma avaliação será registrada.","warning");
       const form = event.currentTarget;
       const button = form.querySelector('button[type="submit"]');
       button.disabled = true;
@@ -1936,8 +1947,27 @@
       els.setupAlert.classList.add('hidden');
     }
 
-    window.editPortalName=async function(){const name=prompt("Nome funcional do avaliador",els.userName.textContent);if(name===null)return;try{const p=await apiRequest("/api/portal-activity",{method:"PATCH",body:{name}});els.userName.textContent=p.name;els.welcomeName.textContent=p.name;showToast("Nome salvo com sucesso.","success");}catch(e){showToast(e.message,"error");}};
+    window.editPortalName=async function(){if(actualAdmin&&portalView!=="admin")return showToast("Retorne ao administrador para editar seu perfil.","warning");const name=prompt("Nome funcional do avaliador",els.userName.textContent);if(name===null)return;try{const p=await apiRequest("/api/portal-activity",{method:"PATCH",body:{name}});els.userName.textContent=p.name;els.welcomeName.textContent=p.name;showToast("Nome salvo com sucesso.","success");}catch(e){showToast(e.message,"error");}};
     async function loadPersonalMonitor(){const box=document.getElementById("personal-monitor");box.textContent="Consultando suas avaliações...";try{const d=await apiRequest("/api/portal-activity");const s=d.stats;const pct=n=>s.total?Math.round(100*n/s.total):0;const cards=[["Avaliações registradas",s.total],["Aptos",s.apt],["Com ressalvas",s.ressalvas],["Não aptos",s.nao],["Aprovação plena",pct(s.apt)+"%"],["Média geral",s.total?Number(s.average).toFixed(2):"—"]];box.innerHTML='<div class="grid grid-cols-2 lg:grid-cols-3 gap-4">'+cards.map(([label,value])=>'<div class="glass-panel rounded-2xl p-5"><p class="text-sm text-slate-400">'+label+'</p><p class="text-3xl font-bold text-cyan-300 mt-2">'+value+'</p></div>').join("")+'</div><div class="glass-panel rounded-2xl p-6"><h3 class="font-bold mb-4">Distribuição dos pareceres</h3>'+[["Aptos",s.apt,"bg-emerald-400"],["Com ressalvas",s.ressalvas,"bg-amber-400"],["Não aptos",s.nao,"bg-red-400"]].map(([label,n,color])=>'<div class="mb-4"><div class="flex justify-between text-sm mb-2"><span>'+label+'</span><span>'+pct(n)+'%</span></div><div class="h-2 bg-white/10 rounded-full overflow-hidden"><div class="h-full '+color+'" style="width:'+pct(n)+'%"></div></div></div>').join("")+'</div><div class="glass-panel rounded-2xl p-6"><h3 class="font-bold mb-4">Minhas avaliações recentes</h3>'+(d.recent.map(x=>'<div class="flex flex-wrap justify-between gap-2 py-3 border-b border-white/10"><span>'+escapeHTML(x.agp_name)+'</span><span class="text-xs '+verdictBadge(x.verdict)+'">'+escapeHTML(x.verdict)+'</span><span class="text-xs text-slate-400">'+escapeHTML(formatDate(new Date(x.created_at)))+'</span></div>').join("")||'<p class="text-slate-400">Nenhuma avaliação registrada.</p>')+'</div>';}catch(e){box.textContent=e.message;}}
+    window.setPortalView=function(mode){
+      if(!actualAdmin||!["admin","monitor","rh"].includes(mode))return;
+      const active=document.querySelector(".nav-item.active")?.dataset.page||"home";
+      portalView=mode;const preview=mode!=="admin";
+      isCurrentUserAdmin=!preview&&actualAdmin;isCurrentUserHR=preview?mode==="rh":actualHR;canEvaluate=preview?true:actualCanEvaluate;
+      document.getElementById("view-mode-select").value=mode;
+      els.userRole.textContent=preview?(mode==="rh"?"Recursos Humanos":"Monitor de Integração"):actualPortalRole;
+      document.getElementById("view-preview-banner").classList.toggle("hidden",!preview);
+      document.getElementById("view-preview-description").textContent="Prévia de "+(mode==="rh"?"Recursos Humanos":"Monitor de Integração")+" · sua conta permanece administrativa; alterações estão bloqueadas.";
+      document.querySelector('[data-page="admin"]').classList.toggle("hidden",!isCurrentUserAdmin);
+      document.getElementById("nav-avaliacao").classList.toggle("hidden",!canEvaluate);
+      document.getElementById("nav-rh").classList.toggle("hidden",!isCurrentUserHR);
+      document.getElementById("nav-provas").classList.toggle("hidden",!isCurrentUserAdmin);
+      const content={...getUserContent(currentUser?.id),materials:materialsList};renderDashboard(content);
+      const allowed=active!=="admin"&&active!=="provas"&&(active!=="rh"||isCurrentUserHR);
+      navigateTo(preview&&!allowed?"home":active);
+      showToast(preview?"Modo de visualização ativado.":"Visão administrativa restaurada.","success");
+    };
+    document.getElementById("view-mode-select").addEventListener("change",e=>setPortalView(e.target.value));
     handleAuth();
   </script>
 </body>
