@@ -1,4 +1,5 @@
 import { json, requireSession } from "../../_shared/auth.js";
+import { evaluatorName } from "../../_shared/portal.js";
 
 const SCORE_FIELDS = [
   "professional_posture",
@@ -22,8 +23,8 @@ function normalizedScore(value) {
 export async function onRequestGet({ request, env, params }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
-  if (!auth.session.isHR) {
-    return json({ error: "Acesso restrito ao Recursos Humanos." }, 403);
+  if (!auth.session.isHR && !auth.session.canEvaluate) {
+    return json({ error: "Acesso restrito." }, 403);
   }
 
   const id = String(params.id || "");
@@ -31,7 +32,7 @@ export async function onRequestGet({ request, env, params }) {
     "SELECT * FROM evaluations WHERE id = ? AND deleted_at IS NULL"
   ).bind(id).first();
 
-  if (!evaluation) return json({ error: "Avaliação não encontrada ou arquivada." }, 404);
+  if (!evaluation || (!auth.session.isHR && evaluation.created_by_id !== auth.session.user.id)) return json({ error: "Avaliação não encontrada ou arquivada." }, 404);
 
   const { results: history } = await env.DB.prepare(
     `SELECT action, actor_discord_id, actor_name, before_json, after_json, created_at
@@ -46,8 +47,8 @@ export async function onRequestGet({ request, env, params }) {
 export async function onRequestPatch({ request, env, params }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
-  if (!auth.session.isHR) {
-    return json({ error: "Apenas o RH autorizado pode alterar avaliações." }, 403);
+  if (!auth.session.isHR && !auth.session.canEvaluate) {
+    return json({ error: "Acesso restrito." }, 403);
   }
 
   let data;
@@ -61,7 +62,9 @@ export async function onRequestPatch({ request, env, params }) {
   const existing = await env.DB.prepare(
     "SELECT * FROM evaluations WHERE id = ? AND deleted_at IS NULL"
   ).bind(id).first();
-  if (!existing) return json({ error: "Avaliação não encontrada ou arquivada." }, 404);
+  if (!existing || (!auth.session.isHR && existing.created_by_id !== auth.session.user.id)) return json({ error: "Avaliação não encontrada ou arquivada." }, 404);
+  if (!data || typeof data !== "object" || Array.isArray(data)) return json({error:"Dados inválidos."},400);
+  if (!auth.session.isHR) { const allowed = new Set([...SCORE_FIELDS,"observations"]); if (Object.keys(data).some(k=>!allowed.has(k))) return json({error:"Monitores podem alterar somente notas e observações próprias."},403); }
 
   const agpName = String(data.agp_name ?? existing.agp_name).trim().slice(0, 140);
   const rg = String(data.rg ?? existing.rg).trim().slice(0, 40);
@@ -124,7 +127,7 @@ export async function onRequestPatch({ request, env, params }) {
   ).bind(
     id,
     auth.session.user.id,
-    auth.session.user.name,
+    await evaluatorName(env.DB, auth.session.user),
     JSON.stringify(existing),
     JSON.stringify(updated),
     now
