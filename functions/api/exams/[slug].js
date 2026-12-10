@@ -1,14 +1,16 @@
 import { json, requireSession } from "../../_shared/auth.js";
+import { ensureExamHistory, attemptState } from "../../_shared/exam-history.js";
 
 export async function onRequestGet({ request, env, params }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   const exam = await env.DB.prepare("SELECT id,slug,title,description,questions_json,total_points,active,allow_retry FROM exams WHERE slug=?").bind(params.slug).first();
   if (!exam || !exam.active) return json({ error: "Esta prova não está disponível." }, 404);
-  const previous = await env.DB.prepare("SELECT id,score,total_points,correct_count,question_count,submitted_at FROM exam_attempts WHERE exam_id=? AND discord_id=?").bind(exam.id,auth.session.user.id).first();
-  if (previous && !exam.allow_retry) return json({ error: "Você já realizou esta prova.", alreadySubmitted: true, result: previous }, 409);
+  await ensureExamHistory(env.DB);
+  const state=await attemptState(env.DB,exam.id,auth.session.user.id);
+  if(state.used>=state.max_attempts)return json({error:"Você já utilizou todas as tentativas autorizadas. Solicite uma nova tentativa à administração do SMI.",alreadySubmitted:true},409);
   const questions = JSON.parse(exam.questions_json).map((q,index)=>({ id:String(index+1), text:q.text, options:q.options, points:q.points }));
-  return json({ exam:{ slug:exam.slug,title:exam.title,description:exam.description,total_points:exam.total_points,questions }, user:auth.session.user, previous: previous || null });
+  return json({ exam:{ slug:exam.slug,title:exam.title,description:exam.description,total_points:exam.total_points,questions }, user:auth.session.user, attempts: state });
 }
 
 export async function onRequestPatch({ request, env, params }) {

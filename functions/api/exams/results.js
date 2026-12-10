@@ -1,10 +1,17 @@
-import { json, requireSession } from "../../_shared/auth.js";
-
-export async function onRequestGet({ request, env }) {
-  const auth=await requireSession(request,env);
-  if(auth.response)return auth.response;
-  if(!auth.session.isAdmin)return json({error:"Acesso restrito ao administrador."},403);
-  const {results}=await env.DB.prepare(`SELECT a.id,a.discord_id,a.discord_name,a.full_name,a.rg,a.score,a.total_points,a.correct_count,a.question_count,a.submitted_at,e.title AS exam_title,e.slug AS exam_slug
-    FROM exam_attempts a JOIN exams e ON e.id=a.exam_id ORDER BY a.submitted_at DESC`).all();
-  return json({results:results||[]});
+import {json,requireSession} from "../../_shared/auth.js";
+import {ensureExamHistory,attemptState} from "../../_shared/exam-history.js";
+async function admin(request,env){const a=await requireSession(request,env);if(a.response)return a;if(!a.session.isAdmin)return {response:json({error:"Acesso restrito ao administrador."},403)};await ensureExamHistory(env.DB);return a;}
+export async function onRequestGet({request,env}){
+ const a=await admin(request,env);if(a.response)return a.response;const db=env.DB,url=new URL(request.url),id=url.searchParams.get("id");
+ if(id){const row=await db.prepare("SELECT a.*,e.questions_json,e.title AS exam_title FROM exam_attempt_history a JOIN exams e ON e.id=a.exam_id WHERE a.id=?").bind(id).first();if(!row)return json({error:"Resultado não encontrado."},404);
+ const qs=JSON.parse(row.questions_snapshot||row.questions_json),answers=JSON.parse(row.answers_json);return json({detail:{full_name:row.full_name,rg:row.rg,attempt_number:row.attempt_number,score:row.score,total_points:row.total_points,exam_title:row.exam_title,archived_at:row.archived_at,snapshot:Boolean(row.questions_snapshot),questions:qs.map((q,i)=>({number:i+1,text:q.text,options:q.options,selected:answers[String(i+1)]??null,correct:q.correct,points:q.points,earned:answers[String(i+1)]===q.correct?q.points:0}))}});}
+ const {results}=await db.prepare(`SELECT a.id,a.discord_id,a.discord_name,a.full_name,a.rg,a.score,a.total_points,a.correct_count,a.question_count,a.submitted_at,a.attempt_number,a.archived_at,e.title AS exam_title,e.slug AS exam_slug,COALESCE(l.max_attempts,1) AS max_attempts,(SELECT COUNT(*) FROM exam_attempt_history x WHERE x.exam_id=a.exam_id AND x.discord_id=a.discord_id AND x.archived_at IS NULL) AS used FROM exam_attempt_history a JOIN exams e ON e.id=a.exam_id LEFT JOIN exam_attempt_limits l ON l.exam_id=a.exam_id AND l.discord_id=a.discord_id ORDER BY a.submitted_at DESC,a.attempt_number DESC`).all();return json({results:results||[]});
+}
+export async function onRequestPatch({request,env}){
+ const a=await admin(request,env);if(a.response)return a.response;let d;try{d=await request.json()}catch{return json({error:"Dados inválidos."},400)}const db=env.DB;
+ const row=await db.prepare("SELECT * FROM exam_attempt_history WHERE id=?").bind(String(d?.id||"")).first();if(!row)return json({error:"Resultado não encontrado."},404);
+ const now=new Date().toISOString(),actor=a.session.user.id;const audit=(action,details)=>db.prepare("INSERT INTO exam_attempt_admin_audit(id,exam_id,discord_id,action,actor_id,details,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),row.exam_id,row.discord_id,action,actor,JSON.stringify(details),now);
+ if(d.action==="limit"){const n=d.max_attempts,state=await attemptState(db,row.exam_id,row.discord_id);if(!Number.isInteger(n)||n<Math.max(1,state.used)||n>100)return json({error:"Informe um limite entre o número de tentativas utilizadas (mínimo 1) e 100."},400);await db.batch([db.prepare("INSERT INTO exam_attempt_limits(exam_id,discord_id,max_attempts,updated_at,updated_by) VALUES(?,?,?,?,?) ON CONFLICT(exam_id,discord_id) DO UPDATE SET max_attempts=excluded.max_attempts,updated_at=excluded.updated_at,updated_by=excluded.updated_by").bind(row.exam_id,row.discord_id,n,now,actor),audit("LIMIT",{before:state.max_attempts,after:n})]);return json({success:true});}
+ if(d.action==="archive"){if(row.archived_at)return json({error:"Resultado já arquivado."},409);await db.batch([db.prepare("UPDATE exam_attempt_history SET archived_at=?,archived_by=? WHERE id=? AND archived_at IS NULL").bind(now,actor,row.id),audit("ARCHIVE",{id:row.id,attempt:row.attempt_number})]);return json({success:true});}
+ return json({error:"Ação inválida."},400);
 }

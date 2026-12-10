@@ -1,4 +1,5 @@
 import { json, requireSession } from "../_shared/auth.js";
+import { ensureExamHistory } from "../_shared/exam-history.js";
 
 function slugify(value) {
   return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70);
@@ -8,9 +9,10 @@ export async function onRequestGet({ request, env }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   if (!auth.session.isAdmin) return json({ error: "Acesso restrito ao administrador." }, 403);
+  await ensureExamHistory(env.DB);
   const { results } = await env.DB.prepare(
     `SELECT e.id, e.slug, e.title, e.description, e.total_points, e.active, e.allow_retry, e.created_at,
-      (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id) AS attempts
+      (SELECT COUNT(*) FROM exam_attempt_history a WHERE a.exam_id=e.id AND a.archived_at IS NULL) AS attempts
      FROM exams e ORDER BY e.created_at DESC`
   ).all();
   return json({ exams: results || [] });
