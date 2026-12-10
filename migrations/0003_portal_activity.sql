@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS portal_members (discord_id TEXT PRIMARY KEY, discord_name TEXT NOT NULL, display_name TEXT, role TEXT NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active');
+CREATE TABLE IF NOT EXISTS portal_logins (id TEXT PRIMARY KEY, discord_id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, time TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_portal_logins_time ON portal_logins(time DESC);

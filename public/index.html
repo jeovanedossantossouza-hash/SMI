@@ -283,6 +283,7 @@
             <p id="user-role" class="text-xs text-slate-400 truncate mono"></p>
           </div>
         </div>
+        <button onclick="editPortalName()" class="w-full mb-2 py-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-sm">Editar meu nome</button>
         <button id="btn-logout" class="w-full py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-sm font-medium transition border border-red-500/20">
           Sair
         </button>
@@ -299,7 +300,7 @@
           <p class="text-slate-400 mt-1">Aqui está o resumo do seu ambiente operacional.</p>
         </header>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div id="legacy-home-metrics" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <div class="metric-card rounded-2xl p-6">
             <div class="flex items-center justify-between mb-4">
               <span class="text-slate-400 text-sm">Status Geral</span>
@@ -357,10 +358,11 @@
         <header class="mb-8">
           <p class="text-cyan-400 text-sm font-semibold mono mb-1">MONITORAMENTO</p>
           <h1 class="text-3xl font-bold">Monitor de Integração Operacional</h1>
-          <p class="text-slate-400 mt-1">Visão em tempo real dos sistemas e processos integrados.</p>
+          <p class="text-slate-400 mt-1">Acompanhe seus indicadores e registros de monitoria.</p>
         </header>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div id="personal-monitor" class="hidden space-y-6 mb-8"></div>
+        <div id="legacy-monitor" class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           <div class="glass-panel rounded-2xl p-6 lg:col-span-2">
             <h3 class="text-lg font-bold mb-4">Integrações por Sistema</h3>
             <div class="space-y-4" id="integrations-list"></div>
@@ -533,7 +535,7 @@
             <p class="text-sm text-slate-400">Cada avaliação mantém o nome do avaliador, data e histórico de criação.</p>
           </div>
           <div class="flex gap-2">
-            <input id="rh-evaluation-search" type="search" placeholder="Buscar por nome ou RG..." class="w-full md:w-72 px-4 py-2.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/50">
+            <select id="rh-verdict-filter" class="px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-slate-200"><option value="">Todos os pareceres</option><option>APTO PARA EFETIVAÇÃO</option><option>APTO COM RESSALVAS</option><option>NÃO APTO PARA EFETIVAÇÃO</option></select><input id="rh-evaluation-search" type="search" placeholder="Nome, RG ou avaliador..." class="w-full md:w-72 px-4 py-2.5 rounded-xl bg-black/20 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/50">
             <button id="rh-refresh-button" type="button" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200">Atualizar</button>
             <button id="rh-archive-all-button" type="button" class="px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 font-semibold">Arquivar todas</button>
           </div>
@@ -645,9 +647,7 @@
           <div class="glass-panel rounded-2xl p-6">
             <div class="flex items-center justify-between mb-4">
               <h3 class="text-lg font-bold">Gerenciar Membros</h3>
-              <button onclick="openMemberModal()" class="text-xs px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/20 transition">
-                + Novo Membro
-              </button>
+              <span class="text-xs text-slate-400">Cadastro automático pelo login</span>
             </div>
             <div class="space-y-3 max-h-80 overflow-y-auto scroll-thin pr-2" id="admin-members-list"></div>
           </div>
@@ -1057,11 +1057,8 @@
 
     // ===================== DADOS EM MEMÓRIA (SIMULAÇÃO) =====================
     let loginHistory = [];
-    let membersList = [
-      { id: '987654321098765432', name: 'Monitor Silva', role: 'Monitor de Integração', status: 'active' },
-      { id: '876543210987654321', name: 'Ana Souza', role: 'Analista', status: 'active' },
-      { id: '765432109876543210', name: 'Carlos Lima', role: 'Pendente', status: 'pending' },
-    ];
+    let membersList = [];
+    let totalPortalLogins = 0;
     let materialsList = [...DEFAULT_PAGE.materials];
 
     // ===================== ELEMENTOS =====================
@@ -1152,9 +1149,8 @@
 
     function renderRHEvaluations() {
       const query = (document.getElementById("rh-evaluation-search")?.value || "").trim().toLowerCase();
-      const rows = cachedRHEvaluations.filter(item =>
-        String(item.agp_name).toLowerCase().includes(query) || String(item.rg).toLowerCase().includes(query)
-      );
+      const verdict = document.getElementById("rh-verdict-filter").value;
+      const rows = cachedRHEvaluations.filter(item => (!verdict || item.verdict === verdict) && [item.agp_name,item.rg,item.created_by_name].some(v=>String(v||"").toLowerCase().includes(query)));
       const tbody = document.getElementById("rh-evaluations-table");
       if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-slate-500">Nenhuma avaliação encontrada.</td></tr>';
@@ -1515,20 +1511,25 @@
 
       document.getElementById('regimento-content').innerHTML = content.regimento;
 
+      document.getElementById("legacy-monitor").classList.toggle("hidden",!isCurrentUserAdmin);
+      document.getElementById("legacy-home-metrics").classList.toggle("hidden",!isCurrentUserAdmin);
+      document.getElementById("personal-monitor").classList.toggle("hidden",isCurrentUserAdmin);
       if (isCurrentUserAdmin) renderAdmin();
     }
 
-    function renderAdmin() {
-      if (isCurrentUserAdmin) loadHRAccess();
-      document.getElementById('admin-total-logins').textContent = loginHistory.length;
+    async function renderAdmin() {
+      if (!isCurrentUserAdmin) return;
+      loadHRAccess();
+      try { const data=await apiRequest("/api/portal-activity?admin=1"); if(!isCurrentUserAdmin)return; loginHistory=data.logins; membersList=data.members; totalPortalLogins=data.total; } catch(error){showToast(error.message,"error");return;}
+      document.getElementById('admin-total-logins').textContent = totalPortalLogins;
       document.getElementById('admin-total-members').textContent = membersList.length;
       document.getElementById('admin-active-materials').textContent = materialsList.length;
       document.getElementById('admin-system-alerts').textContent = document.getElementById('metric-alertas').textContent;
 
       document.getElementById('admin-login-table').innerHTML = loginHistory.map(login => `
         <tr class="border-b border-white/5 table-row-hover transition">
-          <td class="py-3 px-4 text-sm text-slate-300">${login.name}</td>
-          <td class="py-3 px-4 text-sm text-slate-400 mono">${login.role}</td>
+          <td class="py-3 px-4 text-sm text-slate-300">${escapeHTML(login.name)}</td>
+          <td class="py-3 px-4 text-sm text-slate-400 mono">${escapeHTML(login.role)}</td>
           <td class="py-3 px-4 text-sm text-slate-500 mono">${formatDate(new Date(login.time))}</td>
           <td class="py-3 px-4 text-xs">
             <span class="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Sucesso</span>
@@ -1540,11 +1541,11 @@
         <div class="flex items-center justify-between p-4 rounded-xl bg-black/20 border border-white/5">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-500/20 to-purple-600/20 flex items-center justify-center text-cyan-300 font-bold text-xs">
-              ${member.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+              ${escapeHTML(member.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase())}
             </div>
             <div>
-              <p class="font-semibold text-sm">${member.name}</p>
-              <p class="text-xs text-slate-400 mono">${member.role}</p>
+              <p class="font-semibold text-sm">${escapeHTML(member.name)}</p>
+              <p class="text-xs text-slate-400 mono">${escapeHTML(member.role)}</p><p class="text-xs text-slate-500">${escapeHTML(member.id)} · ${member.evaluations} avaliações</p><p class="text-xs text-slate-500">Último acesso: ${escapeHTML(formatDate(new Date(member.last_seen)))}</p>
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -1577,6 +1578,7 @@
     }
 
     function navigateTo(pageId) {
+      if(pageId==="admin"&&!isCurrentUserAdmin)return;
       if (pageId === "avaliacao" && !canEvaluate) return showToast("Você não tem permissão para registrar avaliações.", "error");
       if (pageId === "rh" && !isCurrentUserHR) return showToast("Acesso restrito ao Recursos Humanos.", "error");
       if (pageId === "provas" && !isCurrentUserAdmin) return showToast("Acesso restrito ao administrador.", "error");
@@ -1587,6 +1589,7 @@
       document.querySelector(`[data-page="${pageId}"]`)?.classList.add('active');
 
       if (pageId === 'admin' && isCurrentUserAdmin) renderAdmin();
+      if (pageId === 'monitor' && !isCurrentUserAdmin) loadPersonalMonitor();
       if (pageId === "rh" && isCurrentUserHR) loadRHEvaluations();
       if (pageId === "provas" && isCurrentUserAdmin) loadExamResults();
     }
@@ -1603,18 +1606,9 @@
       document.getElementById('member-form').reset();
     };
 
-    window.toggleMemberStatus = function(idx) {
-      membersList[idx].status = membersList[idx].status === 'active' ? 'pending' : 'active';
-      renderAdmin();
-      showToast(`Status de ${membersList[idx].name} atualizado`, 'success');
-    };
+    window.toggleMemberStatus = async function(idx) { const m=membersList[idx]; if(!m)return; try{await apiRequest("/api/portal-activity",{method:"PATCH",body:{member_id:m.id,status:m.status==="active"?"pending":"active"}}); await renderAdmin();}catch(e){showToast(e.message,"error");} };
 
-    window.removeMember = function(idx) {
-      const name = membersList[idx].name;
-      membersList.splice(idx, 1);
-      renderAdmin();
-      showToast(`${name} removido da lista`, 'warning');
-    };
+    window.removeMember = async function(idx) { const m=membersList[idx]; if(!m||!confirm("Arquivar membro da lista? As permissões Discord não serão alteradas."))return;try{await apiRequest("/api/portal-activity",{method:"PATCH",body:{member_id:m.id,status:"archived"}});await renderAdmin();}catch(e){showToast(e.message,"error");} };
 
     window.removeMaterial = async function(id) {
       if (!isCurrentUserAdmin) return showToast("Somente o administrador pode remover materiais.", "error");
@@ -1638,7 +1632,7 @@
       const csv = [
         ['Usuario', 'Cargo', 'Horario', 'Status'],
         ...loginHistory.map(l => [l.name, l.role, new Date(l.time).toISOString(), 'Sucesso'])
-      ].map(row => row.join(',')).join('\n');
+      ].map(row => row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');
       const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1649,17 +1643,7 @@
       showToast('Logins exportados com sucesso', 'success');
     };
 
-    document.getElementById('member-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const name = document.getElementById('member-name').value.trim();
-      const role = document.getElementById('member-role').value;
-      const id = document.getElementById('member-id').value.trim() || String(Date.now());
-      if (!name) return;
-      membersList.unshift({ id, name, role, status: 'active' });
-      renderAdmin();
-      closeMemberModal();
-      showToast(`${name} adicionado com sucesso`, 'success');
-    });
+    document.getElementById('member-form').addEventListener('submit', e=>{e.preventDefault();closeMemberModal();});
 
     document.getElementById('material-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1805,13 +1789,11 @@
           els.userRole.textContent = isAdmin ? 'Administrador' : content.role;
           els.welcomeName.textContent = user.global_name || user.username;
 
-          // Registra login
-          loginHistory.unshift({
-            id: user.id,
-            name: user.global_name || user.username,
-            role: isAdmin ? 'Administrador' : content.role,
-            time: Date.now()
-          });
+          // Registra acesso no servidor
+          const profile=await apiRequest("/api/portal-activity",{method:"POST"});
+          els.userName.textContent=profile.name;
+          els.welcomeName.textContent=profile.name;
+          els.userRole.textContent=profile.role;
 
           const adminNav = document.querySelector('[data-page="admin"]');
           if (adminNav) adminNav.classList.toggle('hidden', !isAdmin);
@@ -1863,6 +1845,7 @@
         calculateEvaluationPreview();
         showToast("Avaliação registrada. O RH já pode consultar o parecer.", "success");
         if (isCurrentUserHR) loadRHEvaluations();
+         if (!isCurrentUserAdmin) loadPersonalMonitor();
       } catch (error) {
         showToast(error.message, "error");
       } finally {
@@ -1872,6 +1855,7 @@
     });
 
     document.getElementById("rh-evaluation-search").addEventListener("input", renderRHEvaluations);
+    document.getElementById("rh-verdict-filter").addEventListener("change", renderRHEvaluations);
     document.getElementById("rh-refresh-button").addEventListener("click", loadRHEvaluations);
     document.getElementById("rh-archive-all-button").addEventListener("click", archiveAllEvaluations);
 
@@ -1916,6 +1900,8 @@
       els.setupAlert.classList.add('hidden');
     }
 
+    window.editPortalName=async function(){const name=prompt("Nome funcional do avaliador",els.userName.textContent);if(name===null)return;try{const p=await apiRequest("/api/portal-activity",{method:"PATCH",body:{name}});els.userName.textContent=p.name;els.welcomeName.textContent=p.name;showToast("Nome salvo com sucesso.","success");}catch(e){showToast(e.message,"error");}};
+    async function loadPersonalMonitor(){const box=document.getElementById("personal-monitor");box.textContent="Consultando suas avaliações...";try{const d=await apiRequest("/api/portal-activity");const s=d.stats;const pct=n=>s.total?Math.round(100*n/s.total):0;const cards=[["Avaliações registradas",s.total],["Aptos",s.apt],["Com ressalvas",s.ressalvas],["Não aptos",s.nao],["Aprovação plena",pct(s.apt)+"%"],["Média geral",s.total?Number(s.average).toFixed(2):"—"]];box.innerHTML='<div class="grid grid-cols-2 lg:grid-cols-3 gap-4">'+cards.map(([label,value])=>'<div class="glass-panel rounded-2xl p-5"><p class="text-sm text-slate-400">'+label+'</p><p class="text-3xl font-bold text-cyan-300 mt-2">'+value+'</p></div>').join("")+'</div><div class="glass-panel rounded-2xl p-6"><h3 class="font-bold mb-4">Distribuição dos pareceres</h3>'+[["Aptos",s.apt,"bg-emerald-400"],["Com ressalvas",s.ressalvas,"bg-amber-400"],["Não aptos",s.nao,"bg-red-400"]].map(([label,n,color])=>'<div class="mb-4"><div class="flex justify-between text-sm mb-2"><span>'+label+'</span><span>'+pct(n)+'%</span></div><div class="h-2 bg-white/10 rounded-full overflow-hidden"><div class="h-full '+color+'" style="width:'+pct(n)+'%"></div></div></div>').join("")+'</div><div class="glass-panel rounded-2xl p-6"><h3 class="font-bold mb-4">Minhas avaliações recentes</h3>'+(d.recent.map(x=>'<div class="flex flex-wrap justify-between gap-2 py-3 border-b border-white/10"><span>'+escapeHTML(x.agp_name)+'</span><span class="text-xs '+verdictBadge(x.verdict)+'">'+escapeHTML(x.verdict)+'</span><span class="text-xs text-slate-400">'+escapeHTML(formatDate(new Date(x.created_at)))+'</span></div>').join("")||'<p class="text-slate-400">Nenhuma avaliação registrada.</p>')+'</div>';}catch(e){box.textContent=e.message;}}
     handleAuth();
   </script>
 </body>

@@ -1,4 +1,5 @@
 import { json, requireSession } from "../_shared/auth.js";
+import { evaluatorName } from "../_shared/portal.js";
 
 const SCORE_FIELDS = [
   "professional_posture",
@@ -76,6 +77,7 @@ export async function onRequestPost({ request, env }) {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
+  const evaluator = await evaluatorName(env.DB, auth.session.user);
   const record = {
     id,
     agp_name: agpName,
@@ -87,7 +89,7 @@ export async function onRequestPost({ request, env }) {
     verdict,
     observations,
     created_by_id: auth.session.user.id,
-    created_by_name: auth.session.user.name,
+    created_by_name: evaluator,
     created_at: now,
     updated_at: now
   };
@@ -105,7 +107,7 @@ export async function onRequestPost({ request, env }) {
     scores.professional_posture, scores.teamwork, scores.proactivity,
     scores.practical_modulation, scores.technical_knowledge,
     average, verdict, observations,
-    auth.session.user.id, auth.session.user.name, now, now
+    auth.session.user.id, evaluator, now, now
   );
 
   const insertAudit = env.DB.prepare(
@@ -113,7 +115,7 @@ export async function onRequestPost({ request, env }) {
       evaluation_id, action, actor_discord_id, actor_name,
       before_json, after_json, created_at
     ) VALUES (?, 'CREATED', ?, ?, NULL, ?, ?)`
-  ).bind(id, auth.session.user.id, auth.session.user.name, JSON.stringify(record), now);
+  ).bind(id, auth.session.user.id, evaluator, JSON.stringify(record), now);
 
   await env.DB.batch([insertEvaluation, insertAudit]);
   return json({ evaluation: record }, 201);
