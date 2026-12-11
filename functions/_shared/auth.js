@@ -1,10 +1,8 @@
 import {readPermissions,resolvePermissions} from "./permissions.js";
 export const ADMIN_USER_ID = "552947639025401888";
 export const GUILD_ID = "1329544134272356512";
-export const ALLOWED_ROLE_IDS = [
-  "1329545094163988510",
-  "1412247141505699981"
-];
+export const ALLOWED_ROLE_IDS = ["1412247141505699981"];
+export const DAP_ROLE_ID = "1344121282869858384";
 
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -50,7 +48,7 @@ export async function getPortalSession(request, env) {
     .bind(user.id)
     .first();
 
-  const permissions=resolvePermissions({isAdmin,manual,hr:Boolean(hr),role:Boolean(member?.roles?.some(id=>ALLOWED_ROLE_IDS.includes(id)))});
+  const permissions=resolvePermissions({isAdmin,manual,hr:Boolean(hr)||Boolean(member?.roles?.includes(DAP_ROLE_ID)),role:Boolean(member?.roles?.some(id=>ALLOWED_ROLE_IDS.includes(id)))});
   return {
     user: {
       id: user.id,

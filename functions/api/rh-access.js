@@ -4,7 +4,7 @@ export async function onRequestGet({ request, env }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   if (!auth.session.isAdmin) {
-    return json({ error: "Somente o administrador geral pode gerenciar acessos do RH." }, 403);
+    return json({ error: "Somente o administrador geral pode gerenciar acessos do DAP." }, 403);
   }
 
   const { results } = await env.DB.prepare(
@@ -19,7 +19,7 @@ export async function onRequestPost({ request, env }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   if (!auth.session.isAdmin) {
-    return json({ error: "Somente o administrador geral pode liberar acesso ao RH." }, 403);
+    return json({ error: "Somente o administrador geral pode liberar acesso ao DAP." }, 403);
   }
 
   let data;
@@ -35,7 +35,7 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "Informe um nome e um ID Discord válido (17 a 20 números)." }, 400);
   }
   if (discordId === auth.session.user.id) {
-    return json({ error: "O administrador geral já possui acesso ao RH." }, 400);
+    return json({ error: "O administrador geral já possui acesso ao DAP." }, 400);
   }
 
   const now = new Date().toISOString();
@@ -63,7 +63,7 @@ export async function onRequestDelete({ request, env }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   if (!auth.session.isAdmin) {
-    return json({ error: "Somente o administrador geral pode remover acessos do RH." }, 403);
+    return json({ error: "Somente o administrador geral pode remover acessos do DAP." }, 403);
   }
 
   const url = new URL(request.url);

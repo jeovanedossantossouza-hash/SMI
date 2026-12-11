@@ -4,7 +4,7 @@ export async function onRequestDelete({ request, env }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   if (!auth.session.isHR) {
-    return json({ error: "Apenas o RH autorizado pode arquivar avaliações." }, 403);
+    return json({ error: "Apenas o DAP autorizado pode arquivar avaliações." }, 403);
   }
 
   const active = await env.DB.prepare(

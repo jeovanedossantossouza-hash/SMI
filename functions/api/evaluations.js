@@ -19,7 +19,7 @@ export async function onRequestGet({ request, env }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   if (!auth.session.isHR) {
-    return json({ error: "Acesso restrito ao Recursos Humanos." }, 403);
+    return json({ error: "Acesso restrito ao Departamento de Administração e Planejamento." }, 403);
   }
 
   const { results } = await env.DB.prepare(

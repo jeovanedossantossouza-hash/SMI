@@ -48,7 +48,7 @@ export async function onRequestPatch({ request, env, params }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   if (!auth.session.isAdmin && !auth.session.modules.includes('discentes')) {
-    return json({ error: "O RH possui acesso de consulta e não pode editar avaliações." }, 403);
+    return json({ error: "O DAP possui acesso de consulta e não pode editar avaliações." }, 403);
   }
 
   let data;
@@ -141,7 +141,7 @@ export async function onRequestDelete({ request, env, params }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
   if (!auth.session.isHR) {
-    return json({ error: "Apenas o RH autorizado pode arquivar avaliações." }, 403);
+    return json({ error: "Apenas o DAP autorizado pode arquivar avaliações." }, 403);
   }
 
   const id = String(params.id || "");
