@@ -23,7 +23,7 @@ function normalizedScore(value) {
 export async function onRequestGet({ request, env, params }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
-  if (!auth.session.isHR && !auth.session.canEvaluate) {
+  if (!auth.session.isHR && !auth.session.modules.includes('discentes')) {
     return json({ error: "Acesso restrito." }, 403);
   }
 
@@ -47,7 +47,7 @@ export async function onRequestGet({ request, env, params }) {
 export async function onRequestPatch({ request, env, params }) {
   const auth = await requireSession(request, env);
   if (auth.response) return auth.response;
-  if (!auth.session.isAdmin && !auth.session.canEvaluate) {
+  if (!auth.session.isAdmin && !auth.session.modules.includes('discentes')) {
     return json({ error: "O RH possui acesso de consulta e não pode editar avaliações." }, 403);
   }
 

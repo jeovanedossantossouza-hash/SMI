@@ -678,7 +678,7 @@
           <div class="glass-panel rounded-2xl p-6">
             <div class="flex items-center justify-between mb-4">
               <h3 class="text-lg font-bold">Gerenciar Membros</h3>
-              <span class="text-xs text-slate-400">Cadastro automático pelo login</span>
+              <button type="button" onclick="openMemberPermissions()" class="px-3 py-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-semibold">+ Gerenciar acessos</button>
             </div>
             <div class="space-y-3 max-h-80 overflow-y-auto scroll-thin pr-2" id="admin-members-list"></div>
           </div>
@@ -1115,6 +1115,7 @@
     };
 
     let actualAdmin = false, actualHR = false, actualCanEvaluate = false, actualPortalRole = "", portalView = "admin";
+    let actualModules=[],viewModules=[];
     let isCurrentUserAdmin = false;
     let isCurrentUserHR = false;
     let canEvaluate = false;
@@ -1499,7 +1500,7 @@
       document.getElementById('metric-materiais').textContent = content.materials.length;
       document.getElementById('metric-alertas').textContent = alertCount;
 
-      document.getElementById('quick-access').innerHTML = content.quickAccess.map(item => `
+      document.getElementById('quick-access').innerHTML = content.quickAccess.filter(item=>pageAllowed(item.page)).map(item => `
         <button onclick="navigateTo('${item.page}')" class="file-card w-full p-4 rounded-xl border border-white/10 flex items-center justify-between text-left group">
           <div class="flex items-center gap-3">
             <span class="w-2 h-2 rounded-full bg-${item.color}-400 shadow-[0_0_10px_currentColor]"></span>
@@ -1610,7 +1611,7 @@
             <span class="text-xs px-2 py-1 rounded-full border ${member.status === 'active' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'}">
               ${member.status === 'active' ? 'Ativo' : 'Pendente'}
             </span>
-            <button onclick="toggleMemberStatus(${idx})" class="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition" title="Alterar status">
+            <button onclick="openMemberPermissions(${idx})" class="px-2 py-2 rounded-lg bg-cyan-500/10 text-cyan-300 text-xs" title="Configurar acesso">Permissões</button><button onclick="toggleMemberStatus(${idx})" class="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition" title="Alterar status">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
             </button>
             <button onclick="removeMember(${idx})" class="p-2 rounded-lg hover:bg-red-500/10 text-slate-400 hover:text-red-400 transition" title="Remover">
@@ -1636,11 +1637,12 @@
     }
 
     function rhOnlyView(){return (!isCurrentUserAdmin&&isCurrentUserHR);}
-    function syncRHNavigation(){const only=rhOnlyView();for(const nav of els.navItems){if(["home","monitor","materiais","regimento"].includes(nav.dataset.page))nav.classList.toggle("hidden",only);}document.getElementById("nav-avaliacao").classList.toggle("hidden",only||!canEvaluate);document.getElementById("nav-discents").classList.toggle("hidden",only||!canEvaluate);document.getElementById("nav-monitor-exams").classList.toggle("hidden",only||!canEvaluate||isCurrentUserAdmin);}
+    function pageAllowed(p){if(isCurrentUserAdmin)return p!=="provas-monitor";if(rhOnlyView())return p==="rh";return p==="home"||viewModules.includes(p==="provas-monitor"?"provas":p)&&p!=="provas"&&p!=="admin";}
+    function syncRHNavigation(){for(const n of els.navItems)n.classList.toggle("hidden",!pageAllowed(n.dataset.page));}
     function navigateTo(pageId) {
       if(rhOnlyView()&&pageId!=="rh")pageId="rh";
-      if(pageId==="provas-monitor"&&(!canEvaluate||isCurrentUserAdmin))return;
-      if(pageId==="discentes"&&!canEvaluate)return;
+      if(!pageAllowed(pageId))return showToast("Você não possui acesso a este módulo.","warning");
+
       if(pageId==="admin"&&!isCurrentUserAdmin)return;
       if (pageId === "avaliacao" && !canEvaluate) return showToast("Você não tem permissão para registrar avaliações.", "error");
       if (pageId === "rh" && !isCurrentUserHR) return showToast("Acesso restrito ao Recursos Humanos.", "error");
@@ -1855,10 +1857,11 @@
           showScreen('exam');
           return;
         }
-        const member = await fetchGuildMember();
+        // A autorização do portal é definida pelo servidor.
         const isAdmin = user.id === ADMIN_USER_ID;
         const isHRUser = portalSession.isHR === true;
-        const hasAllowedRole = member && member.roles && ALLOWED_ROLE_IDS.some(roleId => member.roles.includes(roleId));
+        const hasAllowedRole = portalSession.portalAccess === true;
+        actualModules=portalSession.modules||[];viewModules=[...actualModules];
         canEvaluate = portalSession.canEvaluate === true;
 
         if (isAdmin || hasAllowedRole || isHRUser) {
@@ -1866,7 +1869,7 @@
           isCurrentUserAdmin = isAdmin;
           isCurrentUserHR = isHRUser;
           const content = getUserContent(user.id);
-          materialsList = isHRUser&&!isAdmin ? [] : await loadMaterialsFromApi();
+          materialsList = actualModules.includes("materiais") ? await loadMaterialsFromApi() : [];
           content.materials = materialsList;
 
           const avatarUrl = user.avatar
@@ -2000,7 +2003,7 @@
     window.setPortalView=function(mode){
       if(!actualAdmin||!["admin","monitor","rh"].includes(mode))return;
       const active=document.querySelector(".nav-item.active")?.dataset.page||"home";
-      portalView=mode;const preview=mode!=="admin";
+      portalView=mode;const preview=mode!=="admin";viewModules=mode==="rh"?["rh"]:mode==="monitor"?["monitor","materiais","avaliacao","discentes","provas","regimento"]:[...actualModules];
       isCurrentUserAdmin=!preview&&actualAdmin;isCurrentUserHR=preview?mode==="rh":actualHR;canEvaluate=preview?mode==="monitor":actualCanEvaluate;
       document.getElementById("view-mode-select").value=mode;
       els.userRole.textContent=preview?(mode==="rh"?"Recursos Humanos":"Monitor de Integração"):actualPortalRole;
@@ -2028,6 +2031,8 @@
     window.copyMonitorExam=async function(i){const x=monitorExamLinks[i];if(!x)return;const link=location.origin+"/?prova="+encodeURIComponent(x.slug);try{await navigator.clipboard.writeText(link);showToast("Link copiado.","success");}catch{prompt("Copie o link da prova:",link);}};
     function renderMonitorExamRows(){const q=document.getElementById("monitor-exam-search").value.trim().toLowerCase();const rows=monitorExamRows.filter(x=>[x.agp_name,x.rg].some(v=>String(v).toLowerCase().includes(q)));document.getElementById("monitor-exam-results").innerHTML=rows.map(x=>'<div class="rounded-xl bg-black/20 border border-white/10 p-4 flex flex-wrap justify-between gap-3"><div><p class="font-semibold">'+escapeHTML(x.agp_name)+'</p><p class="text-xs text-slate-400">RG '+escapeHTML(x.rg)+'</p></div><div class="text-right"><p class="font-bold '+(x.exam_count?'text-cyan-300':'text-slate-400')+'">'+(x.exam_count?x.exam_score+' / '+x.exam_total:'Sem resultado localizado')+'</p><p class="text-xs text-slate-500">'+(x.exam_count?x.exam_count+' tentativa(s) ativa(s)':'')+'</p></div></div>').join("")||'<p class="text-sm text-slate-400">Nenhum discente encontrado.</p>';}
     document.getElementById("monitor-exam-search").addEventListener("input",renderMonitorExamRows);
+    const accessLabels={monitor:"Monitor de integração",materiais:"Meus materiais",avaliacao:"Registrar avaliação probatória",discentes:"Meus discentes e edição própria",provas:"Provas e resultados",regimento:"Regimento SMI",rh:"Painel exclusivo do RH"};
+    window.openMemberPermissions=async function(idx){if(!isCurrentUserAdmin)return;try{const data=await apiRequest("/api/member-permissions");const entries=data.permissions||[];const target=membersList[idx];document.getElementById("member-access-modal")?.remove();const m=document.createElement("div");m.id="member-access-modal";m.className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4";m.innerHTML='<div class="glass-panel rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 border border-cyan-500/20"><div class="flex justify-between items-center mb-5"><div><p class="text-xs text-cyan-300">CONTROLE DE ACESSO</p><h2 class="text-xl font-bold">Permissões individuais</h2></div><button type="button" class="px-3 py-2 rounded-lg bg-white/10" data-close>✕</button></div><p class="text-sm text-slate-400 mb-4">Autorize pelo ID do Discord, mesmo quando o cargo não for reconhecido. O login Discord continua obrigatório.</p><form class="space-y-4"><div class="grid sm:grid-cols-2 gap-3"><label class="text-sm">ID do Discord<input name="discord_id" required pattern="[0-9]{17,20}" class="block w-full mt-2 p-3 rounded-xl bg-slate-950 border border-white/10"></label><label class="text-sm">Nome do membro<input name="display_name" required maxlength="140" class="block w-full mt-2 p-3 rounded-xl bg-slate-950 border border-white/10"></label></div><label class="block text-sm">Modo de autorização<select name="mode" class="block w-full mt-2 p-3 rounded-xl bg-slate-950 border border-white/10"><option value="auto">Automático pelos cargos Discord / RH</option><option value="manual">Manual — selecionar módulos</option><option value="blocked">Bloquear acesso ao portal</option></select></label><div id="member-access-checks" class="grid sm:grid-cols-2 gap-2">'+Object.entries(accessLabels).map(([k,l])=>'<label class="flex gap-2 items-center rounded-xl border border-white/10 p-3 text-sm"><input type="checkbox" name="module" value="'+k+'" class="accent-cyan-400">'+l+'</label>').join("")+'</div><button type="submit" class="w-full py-3 rounded-xl bg-cyan-500 text-slate-950 font-bold">Salvar permissões</button></form><div class="mt-6 pt-4 border-t border-white/10"><h3 class="font-semibold mb-3">Autorizações cadastradas</h3><div id="member-access-saved" class="space-y-2"></div></div></div>';document.body.appendChild(m);m.querySelector("[data-close]").onclick=()=>m.remove();const f=m.querySelector("form"),checks=[...f.querySelectorAll("[name=module]")];const fill=(id,name)=>{const x=entries.find(z=>z.discord_id===id);f.elements.discord_id.value=id||"";f.elements.display_name.value=x?.display_name||name||"";f.elements.mode.value=x?.mode||"manual";const mods=x?JSON.parse(x.modules_json):[];checks.forEach(c=>c.checked=mods.includes(c.value));sync();};const sync=()=>{checks.forEach(c=>c.disabled=f.elements.mode.value!=="manual");};f.elements.mode.onchange=sync;checks.forEach(c=>c.onchange=()=>{if(c.checked&&c.value==="rh")checks.forEach(z=>{if(z!==c)z.checked=false;});else if(c.checked)checks.find(z=>z.value==="rh").checked=false;});fill(target?.id,target?.name);const saved=m.querySelector("#member-access-saved");for(const x of entries){const b=document.createElement("button");b.type="button";b.className="block w-full text-left rounded-xl border border-white/10 p-3 text-sm hover:border-cyan-500/30";b.textContent=x.display_name+" · "+x.discord_id+" · "+({auto:"Automático",manual:"Manual",blocked:"Bloqueado"}[x.mode]||x.mode);b.onclick=()=>fill(x.discord_id,x.display_name);saved.appendChild(b);}if(!entries.length)saved.textContent="Nenhuma autorização personalizada.";f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector("button[type=submit]");b.disabled=true;try{await apiRequest("/api/member-permissions",{method:"POST",body:{discord_id:f.elements.discord_id.value,display_name:f.elements.display_name.value,mode:f.elements.mode.value,modules:checks.filter(c=>c.checked&&!c.disabled).map(c=>c.value)}});m.remove();showToast("Permissões salvas.","success");await renderAdmin();}catch(err){showToast(err.message,"error");b.disabled=false;}};}catch(e){showToast(e.message,"error");}};
     handleAuth();
   </script>
 </body>

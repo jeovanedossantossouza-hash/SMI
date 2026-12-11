@@ -4,7 +4,7 @@ const ALLOWED_TYPES = new Set(["PDF", "DOCX", "XLSX", "Vídeo", "Imagem"]);
 const ALLOWED_TAGS = new Set(["Normativo", "Rotina", "Processo", "Comunicação", "Gestão", "Crítico", "Obrigatório"]);
 
 function hasPortalAccess(session) {
-  return session.isAdmin || session.canEvaluate;
+  return session.isAdmin || session.modules.includes('materiais');
 }
 
 export async function onRequestGet({ request, env }) {
